@@ -1,5 +1,5 @@
-const CACHE = 'ehon-reader-04-v5';
-const FILES = ['./reader044.html', './index.html', './manifest044.webmanifest', './icon.png', './icon512.png'];
+const CACHE = 'ehon-reader-04-v6';
+const FILES = ['./reader045.html', './index.html', './manifest045.webmanifest', './icon.png', './icon512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('ehon-reader-04-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin)
@@ -10,5 +10,5 @@ self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(
             return r;
     }
     catch (err) { }
-    return c.match('./reader044.html');
+    let path = new URL(e.request.url).pathname; if (path.endsWith('/reader045.html') || path.endsWith('/index.html') || path.endsWith('/')) return (await c.match('./reader045.html')) || Response.error(); return (await c.match(e.request, {ignoreSearch:true})) || Response.error();
 } return (await c.match(e.request)) || fetch(e.request); })); });

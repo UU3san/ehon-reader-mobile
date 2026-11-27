@@ -1,0 +1,570 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#164b45"><link rel="manifest" href="manifest043.webmanifest"><link rel="icon" href="icon.png"><style>*{box-sizing:border-box}body{margin:0;background:#f3f5f1;color:#18332e;font:16px system-ui,sans-serif}main{max-width:680px;margin:auto;padding:14px 14px max(24px,env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:center;padding:12px 2px 18px;font-weight:800;font-size:21px}header small{font-size:11px;color:#54736d}section{background:white;border:1px solid #dbe4df;border-radius:17px;padding:15px;margin-bottom:12px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 6px}button,select,.import{font:inherit;min-height:46px;border-radius:10px;padding:10px 12px;border:1px solid #cadbd4;cursor:pointer}button,.import{background:#17665a;color:white;border:0;font-weight:700;text-align:center}button:disabled{opacity:.45}.secondary,.light{background:#eef4f1;color:#17665a;border:1px solid #cadbd4}select{background:#fff;width:100%;color:inherit}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.buttons{display:flex;gap:8px;margin-top:12px}.buttons>*{flex:1}.setup p,#status,#track,footer{font-size:13px;line-height:1.5;color:#54736d}.camera{aspect-ratio:4/3;background:#182522;border-radius:12px;position:relative;overflow:hidden;margin:9px 0}video{width:100%;height:100%;object-fit:contain}.guide{position:absolute;inset:9%;border:2px dashed #d0f4d3;border-radius:10px;pointer-events:none}#cameraLabel{position:absolute;bottom:8px;left:8px;background:#0009;color:white;padding:5px 9px;border-radius:6px;font-size:12px}#bookTitle{font-weight:800;font-size:19px}.page{display:flex;gap:10px;justify-content:space-between;background:#f1f6f3;padding:12px;border-radius:12px;min-height:100px}.page small{color:#54736d}.page h2{font-size:24px;margin:3px 0}.page p{margin:4px 0}.page img{width:110px;max-height:95px;object-fit:contain;border-radius:5px}details{margin-top:15px;border-top:1px solid #e3eae6;padding-top:12px}summary{font-size:13px;cursor:pointer}#manual{width:100%;margin-top:8px}footer{padding:0 4px}button:focus-visible,select:focus-visible,.import:focus-within{outline:3px solid #edac49;outline-offset:2px}
+
+input.zip-input{position:static;width:100%;height:auto;opacity:1;font:inherit;padding:8px;border:1px solid #cadbd4;border-radius:10px;min-height:48px;background:#eef4f1}input.zip-input::file-selector-button{background:#17665a;color:white;border:0;border-radius:7px;padding:10px;font:inherit;margin-right:8px}#importStatus{white-space:pre-wrap;overflow-wrap:anywhere;}
+
+#startupStatus{background:#eaf3ed;border-radius:8px;padding:9px;font-size:13px;color:#17665a;margin:0 0 10px}progress{width:100%;height:16px;margin:6px 0}#importStatus{font-size:15px;font-weight:650}</style><title>絵本音声リーダー 0.4.3</title></head><body><main><header><span>えほん音声リーダー</span><small>Android 試作 0.4.3</small></header><section class="setup"><p id="startupStatus">アプリ起動確認中…</p><label for="file">教材ZIPを取り込む</label><input id="file" class="zip-input" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream"><button id="retryImport" class="secondary" style="width:100%;margin-top:8px">選んだZIPを読み込む（再試行）</button><progress id="importProgress" max="100" hidden></progress><p id="importStatus" role="status">Windowsで書き出した教材を選択してください。</p><label for="books">読む絵本</label><select id="books"><option value="">表紙待ち（自動選択）</option></select><div class="buttons"><button id="unlock" class="secondary">別の本を読む</button><button id="start">カメラ開始</button></div></section><section class="reader"><div id="bookTitle">表紙を映してください</div><div class="camera"><video id="video" autoplay muted playsinline></video><div class="guide"></div><span id="cameraLabel">カメラ停止中</span></div><div id="status" role="status">教材を取り込んでください</div><div class="page"><div><small>認識済みページ</small><h2 id="pageTitle">—</h2><p id="track">音声未選択</p></div><img id="thumb" alt="認識したページ" hidden></div><audio id="audio" preload="auto" playsinline></audio><div class="buttons controls"><button id="replay" class="secondary">↻ 最初から</button><button id="play">▶ 再生</button><button id="stop" class="secondary">■ 停止</button></div><label for="speed">読み上げ速度</label><select id="speed"><option value="0.5">0.5倍</option><option value="0.75">0.75倍</option><option value="0.9">0.9倍</option><option selected value="1">1.0倍（標準）</option><option value="1.25">1.25倍</option><option value="1.5">1.5倍</option><option value="2">2.0倍</option></select><details><summary>写真で認識テスト／手動ページ選択</summary><label class="import light">写真で認識テスト<input type="file" id="testImage" accept="image/*"></label><select id="pages"><option value="">ページを選択</option></select><button id="manual" class="secondary">選択ページを再生</button></details></section><footer id="offline">初回はHTTPSで開いてください。</footer></main><script>window.ehonReady = false;
+function ehonStatus(s) { document.getElementById('startupStatus').textContent = s; }
+window.addEventListener('error', function (e) { ehonStatus('起動・実行エラー：' + (e.message || 'ファイル読み込み失敗')); }, true);
+window.addEventListener('unhandledrejection', function (e) { ehonStatus('処理エラー：' + String(e.reason)); });
+document.getElementById('file').addEventListener('change', function () { if (this.files.length && !window.ehonReady) {
+    document.getElementById('importStatus').textContent = 'ファイル選択済み。アプリ起動に失敗しています。上の表示を確認してください。';
+} });
+document.getElementById('retryImport').addEventListener('click', function () { if (!window.ehonReady) {
+    document.getElementById('importStatus').textContent = 'ボタン反応あり。アプリ本体が起動していません。';
+} });
+if (!Element.prototype.replaceChildren) {
+    Element.prototype.replaceChildren = function () { while (this.firstChild)
+        this.removeChild(this.firstChild); for (var i = 0; i < arguments.length; i++)
+        this.appendChild(arguments[i]); };
+}
+setTimeout(function () { if (!window.ehonReady && document.getElementById('startupStatus').textContent === 'アプリ起動確認中…')
+    ehonStatus('アプリ起動失敗：Chromeで開き直してください。'); }, 3000);
+if (!Promise.prototype.finally) {
+    Promise.prototype.finally = function (cb) { return this.then(function (v) { return Promise.resolve(cb()).then(function () { return v; }); }, function (e) { return Promise.resolve(cb()).then(function () { throw e; }); }); };
+}
+</script>
+<script>// ZIP_STORED reader for the Windows exporter. No decompression or external network.
+(function (root) {
+    function readZip(buffer) { let u = new Uint8Array(buffer), d = new DataView(buffer), entries = new Map(), p = 0, dec = new TextDecoder('utf-8', { fatal: true }); if (u.length > 320 * 1024 * 1024)
+        throw Error('ZIPが大きすぎます'); while (p + 4 <= u.length) {
+        let sig = d.getUint32(p, true);
+        if (sig === 0x02014b50 || sig === 0x06054b50)
+            break;
+        if (sig !== 0x04034b50 || p + 30 > u.length)
+            throw Error('教材ZIP形式が違います');
+        let flags = d.getUint16(p + 6, true), method = d.getUint16(p + 8, true), size = d.getUint32(p + 18, true), uncompressed = d.getUint32(p + 22, true), nl = d.getUint16(p + 26, true), xl = d.getUint16(p + 28, true), start = p + 30 + nl + xl;
+        if (flags & 9 || method !== 0 || size !== uncompressed || start + size > u.length)
+            throw Error('Windowsの教材書き出し機能で作成したZIPを選んでください');
+        let name = dec.decode(u.subarray(p + 30, p + 30 + nl));
+        if (name.startsWith('/') || name.includes('\\') || name.split('/').includes('..') || entries.has(name))
+            throw Error('不正な教材ファイル名');
+        entries.set(name, u.subarray(start, start + size));
+        p = start + size;
+        if (entries.size > 10000)
+            throw Error('ファイル数上限');
+    } if (!entries.has('manifest.json'))
+        throw Error('教材の設定が見つかりません'); return entries; }
+    function parse(buffer) { let e = readZip(buffer), m = JSON.parse(new TextDecoder().decode(e.get('manifest.json'))); if (m.version !== 1 || !Array.isArray(m.books) || !m.books.length)
+        throw Error('対応していない教材です'); let ids = new Set(); for (let b of m.books) {
+        if (typeof b.id !== 'string' || ids.has(b.id) || typeof b.title !== 'string' || !Array.isArray(b.pages) || !b.pages.length)
+            throw Error('絵本の設定が不正です');
+        ids.add(b.id);
+        let ps = new Set();
+        for (let p of b.pages) {
+            if (typeof p.id !== 'string' || ps.has(p.id) || typeof p.name !== 'string' || !e.has(p.image) || !Array.isArray(p.audio) || p.audio.some(a => !e.has(a)))
+                throw Error('ページまたは音声が不足しています');
+            ps.add(p.id);
+        }
+    } return { manifest: m, entries: e }; }
+    root.EhonZip = { parse, readZip };
+})(typeof self !== 'undefined' ? self : globalThis);
+</script>
+<script>// Local multiscale, oriented binary-feature matching (no network or external libraries).
+(function (root) {
+    'use strict';
+    let seed = 9147;
+    function rnd() { seed = (Math.imul(seed, 1664525) + 1013904323) >>> 0; return seed / 4294967296; }
+    const pairs = [];
+    for (let i = 0; i < 256; i++) {
+        let p = [];
+        for (let j = 0; j < 2; j++) {
+            let x, y;
+            do {
+                x = Math.round((rnd() * 2 - 1) * 12);
+                y = Math.round((rnd() * 2 - 1) * 12);
+            } while (x * x + y * y > 144);
+            p.push(x, y);
+        }
+        pairs.push(p);
+    }
+    function resize(g, w, h, nw, nh) { let a = new Uint8Array(nw * nh); for (let y = 0; y < nh; y++)
+        for (let x = 0; x < nw; x++) {
+            let sx = (x + .5) * w / nw - .5, sy = (y + .5) * h / nh - .5;
+            let ix = Math.max(0, Math.floor(sx)), iy = Math.max(0, Math.floor(sy)), fx = Math.max(0, sx - ix), fy = Math.max(0, sy - iy), i = iy * w + ix, ix1 = Math.min(w - 1, ix + 1), iy1 = Math.min(h - 1, iy + 1);
+            a[y * nw + x] = Math.round((g[i] * (1 - fx) + g[iy * w + ix1] * fx) * (1 - fy) + (g[iy1 * w + ix] * (1 - fx) + g[iy1 * w + ix1] * fx) * fy);
+        } return a; }
+    function blur(g, w, h) { let a = new Uint8Array(g), b = new Uint8Array(g); for (let y = 0; y < h; y++)
+        for (let x = 1; x < w - 1; x++) {
+            let i = y * w + x;
+            a[i] = (g[i - 1] + 2 * g[i] + g[i + 1] + 2) >> 2;
+        } for (let y = 1; y < h - 1; y++)
+        for (let x = 0; x < w; x++) {
+            let i = y * w + x;
+            b[i] = (a[i - w] + 2 * a[i] + a[i + w] + 2) >> 2;
+        } return b; }
+    function extract(g, w, h) {
+        let ratio = Math.min(1, 800 / Math.max(w, h));
+        if (ratio < 1) {
+            let nw = Math.round(w * ratio), nh = Math.round(h * ratio);
+            g = resize(g, w, h, nw, nh);
+            w = nw;
+            h = nh;
+        }
+        let points = [], des = [];
+        for (let level = 0; level < 6; level++) {
+            let s = Math.pow(1.25, level), ww = Math.round(w / s), hh = Math.round(h / s);
+            if (Math.min(ww, hh) < 45)
+                break;
+            let a = blur(resize(g, w, h, ww, hh), ww, hh), n = ww * hh, xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n), score = new Float32Array(n);
+            for (let y = 1; y < hh - 1; y++)
+                for (let x = 1; x < ww - 1; x++) {
+                    let i = y * ww + x, dx = a[i + 1] - a[i - 1], dy = a[i + ww] - a[i - ww];
+                    xx[i] = dx * dx;
+                    yy[i] = dy * dy;
+                    xy[i] = dx * dy;
+                }
+            // 3x3 structure tensor, minimum eigenvalue proxy; local non-max suppression.
+            for (let y = 16; y < hh - 16; y++)
+                for (let x = 16; x < ww - 16; x++) {
+                    let i = y * ww + x, A = 0, B = 0, C = 0;
+                    for (let v = -1; v <= 1; v++)
+                        for (let u = -1; u <= 1; u++) {
+                            let j = i + v * ww + u;
+                            A += xx[j];
+                            B += yy[j];
+                            C += xy[j];
+                        }
+                    score[i] = (A * B - C * C) / (A + B + 1);
+                }
+            let cand = [];
+            for (let y = 16; y < hh - 16; y++)
+                for (let x = 16; x < ww - 16; x++) {
+                    let i = y * ww + x, t = score[i];
+                    if (t < 180)
+                        continue;
+                    let ok = true;
+                    for (let v = -2; v <= 2 && ok; v++)
+                        for (let u = -2; u <= 2; u++)
+                            if ((v || u) && score[i + v * ww + u] > t) {
+                                ok = false;
+                                break;
+                            }
+                    if (ok)
+                        cand.push([x, y, t]);
+                }
+            cand.sort((a, b) => b[2] - a[2]);
+            let grid = new Map(), limit = level === 0 ? 420 : level === 1 ? 350 : level === 2 ? 260 : level === 3 ? 200 : 150, count = 0;
+            for (let [x, y] of cand) {
+                let cell = (x >> 4) + ':' + (y >> 4), k = grid.get(cell) || 0;
+                if (k >= 3)
+                    continue;
+                grid.set(cell, k + 1);
+                let mx = 0, my = 0;
+                for (let v = -12; v <= 12; v++) {
+                    let r = Math.floor(Math.sqrt(144 - v * v));
+                    for (let u = -r; u <= r; u++) {
+                        let p = a[(y + v) * ww + x + u];
+                        mx += u * p;
+                        my += v * p;
+                    }
+                }
+                let theta = Math.atan2(my, mx), c = Math.cos(theta), sn = Math.sin(theta), d = new Uint32Array(8);
+                for (let j = 0; j < 256; j++) {
+                    let [x1, y1, x2, y2] = pairs[j];
+                    let p1 = a[(y + Math.round(x1 * sn + y1 * c)) * ww + x + Math.round(x1 * c - y1 * sn)], p2 = a[(y + Math.round(x2 * sn + y2 * c)) * ww + x + Math.round(x2 * c - y2 * sn)];
+                    if (p1 < p2)
+                        d[j >> 5] |= 1 << (j & 31);
+                }
+                points.push(x * s, y * s);
+                des.push(...d);
+                if (++count >= limit)
+                    break;
+            }
+        }
+        return { w, h, points: new Float32Array(points), desc: new Uint32Array(des) };
+    }
+    function pop(v) { v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24; }
+    function match(ref, q) {
+        let a = ref.desc, b = q.desc, ps = ref.points, qs = q.points, ms = [];
+        if (a.length < 64 || b.length < 64)
+            return 0;
+        for (let i = 0; i < a.length; i += 8) {
+            let d1 = 257, d2 = 257, idx = -1;
+            for (let j = 0; j < b.length; j += 8) {
+                let d = 0;
+                for (let k = 0; k < 8; k++)
+                    d += pop(a[i + k] ^ b[j + k]);
+                if (d < d1) {
+                    d2 = d1;
+                    d1 = d;
+                    idx = j;
+                }
+                else if (d < d2)
+                    d2 = d;
+            }
+            if (d1 < 80 && d1 < .78 * d2) {
+                let p = i / 4, r = idx / 4;
+                ms.push([ps[p], ps[p + 1], qs[r], qs[r + 1], d1]);
+            }
+        }
+        if (ms.length < 12)
+            return 0;
+        ms.sort((a, b) => a[4] - b[4]);
+        let uniq = new Set();
+        ms = ms.filter(m => { let k = Math.round(m[2] / 3) + ':' + Math.round(m[3] / 3); if (uniq.has(k))
+            return false; uniq.add(k); return true; });
+        if (ms.length < 12)
+            return 0;
+        // RANSAC affine fit, includes mild perspective/skew; reject tiny-area sticker matches.
+        let best = 0, state = 1299;
+        function rand(n) { state = (Math.imul(state, 1664525) + 1013904323) >>> 0; return state % n; }
+        for (let t = 0; t < 160; t++) {
+            let u = ms[rand(ms.length)], v = ms[rand(ms.length)], z = ms[rand(ms.length)], x1 = v[0] - u[0], y1 = v[1] - u[1], x2 = z[0] - u[0], y2 = z[1] - u[1], det = x1 * y2 - x2 * y1;
+            if (Math.abs(det) < 100)
+                continue;
+            let a = ((v[2] - u[2]) * y2 - (z[2] - u[2]) * y1) / det, b = (x1 * (z[2] - u[2]) - x2 * (v[2] - u[2])) / det, c = ((v[3] - u[3]) * y2 - (z[3] - u[3]) * y1) / det, d = (x1 * (z[3] - u[3]) - x2 * (v[3] - u[3])) / det, dd = a * d - b * c;
+            if (dd < .07 || dd > 12 || Math.abs(a * d) + Math.abs(b * c) > dd * 2.5)
+                continue;
+            let count = 0, minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+            for (let m of ms) {
+                let dx = m[0] - u[0], dy = m[1] - u[1], ex = a * dx + b * dy + u[2] - m[2], ey = c * dx + d * dy + u[3] - m[3];
+                if (ex * ex + ey * ey < 49) {
+                    count++;
+                    minx = Math.min(minx, m[0]);
+                    maxx = Math.max(maxx, m[0]);
+                    miny = Math.min(miny, m[1]);
+                    maxy = Math.max(maxy, m[1]);
+                }
+            }
+            if (count >= 12 && count / ms.length >= .32 && (maxx - minx) * (maxy - miny) > ref.w * ref.h * .045)
+                best = Math.max(best, count);
+        }
+        return best;
+    }
+    function identify(q, refs) { let scores = refs.map(r => ({ id: r.id, score: match(r.features, q) })).sort((a, b) => b.score - a.score), a = scores[0], b = scores[1]; return { id: a && a.score >= 16 && (!b || a.score >= 1.25 * b.score) ? a.id : null, score: (a === null || a === void 0 ? void 0 : a.score) || 0, second: (b === null || b === void 0 ? void 0 : b.score) || 0 }; }
+    root.EhonRecognition = { extract, identify, match };
+})(typeof self !== 'undefined' ? self : globalThis);
+</script>
+<script>const WORKER_SOURCE = "// Local multiscale, oriented binary-feature matching (no network or external libraries).\n(function (root) {\n    'use strict';\n    let seed = 9147;\n    function rnd() { seed = (Math.imul(seed, 1664525) + 1013904323) >>> 0; return seed / 4294967296; }\n    const pairs = [];\n    for (let i = 0; i < 256; i++) {\n        let p = [];\n        for (let j = 0; j < 2; j++) {\n            let x, y;\n            do {\n                x = Math.round((rnd() * 2 - 1) * 12);\n                y = Math.round((rnd() * 2 - 1) * 12);\n            } while (x * x + y * y > 144);\n            p.push(x, y);\n        }\n        pairs.push(p);\n    }\n    function resize(g, w, h, nw, nh) { let a = new Uint8Array(nw * nh); for (let y = 0; y < nh; y++)\n        for (let x = 0; x < nw; x++) {\n            let sx = (x + .5) * w / nw - .5, sy = (y + .5) * h / nh - .5;\n            let ix = Math.max(0, Math.floor(sx)), iy = Math.max(0, Math.floor(sy)), fx = Math.max(0, sx - ix), fy = Math.max(0, sy - iy), i = iy * w + ix, ix1 = Math.min(w - 1, ix + 1), iy1 = Math.min(h - 1, iy + 1);\n            a[y * nw + x] = Math.round((g[i] * (1 - fx) + g[iy * w + ix1] * fx) * (1 - fy) + (g[iy1 * w + ix] * (1 - fx) + g[iy1 * w + ix1] * fx) * fy);\n        } return a; }\n    function blur(g, w, h) { let a = new Uint8Array(g), b = new Uint8Array(g); for (let y = 0; y < h; y++)\n        for (let x = 1; x < w - 1; x++) {\n            let i = y * w + x;\n            a[i] = (g[i - 1] + 2 * g[i] + g[i + 1] + 2) >> 2;\n        } for (let y = 1; y < h - 1; y++)\n        for (let x = 0; x < w; x++) {\n            let i = y * w + x;\n            b[i] = (a[i - w] + 2 * a[i] + a[i + w] + 2) >> 2;\n        } return b; }\n    function extract(g, w, h) {\n        let ratio = Math.min(1, 800 / Math.max(w, h));\n        if (ratio < 1) {\n            let nw = Math.round(w * ratio), nh = Math.round(h * ratio);\n            g = resize(g, w, h, nw, nh);\n            w = nw;\n            h = nh;\n        }\n        let points = [], des = [];\n        for (let level = 0; level < 6; level++) {\n            let s = Math.pow(1.25, level), ww = Math.round(w / s), hh = Math.round(h / s);\n            if (Math.min(ww, hh) < 45)\n                break;\n            let a = blur(resize(g, w, h, ww, hh), ww, hh), n = ww * hh, xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n), score = new Float32Array(n);\n            for (let y = 1; y < hh - 1; y++)\n                for (let x = 1; x < ww - 1; x++) {\n                    let i = y * ww + x, dx = a[i + 1] - a[i - 1], dy = a[i + ww] - a[i - ww];\n                    xx[i] = dx * dx;\n                    yy[i] = dy * dy;\n                    xy[i] = dx * dy;\n                }\n            // 3x3 structure tensor, minimum eigenvalue proxy; local non-max suppression.\n            for (let y = 16; y < hh - 16; y++)\n                for (let x = 16; x < ww - 16; x++) {\n                    let i = y * ww + x, A = 0, B = 0, C = 0;\n                    for (let v = -1; v <= 1; v++)\n                        for (let u = -1; u <= 1; u++) {\n                            let j = i + v * ww + u;\n                            A += xx[j];\n                            B += yy[j];\n                            C += xy[j];\n                        }\n                    score[i] = (A * B - C * C) / (A + B + 1);\n                }\n            let cand = [];\n            for (let y = 16; y < hh - 16; y++)\n                for (let x = 16; x < ww - 16; x++) {\n                    let i = y * ww + x, t = score[i];\n                    if (t < 180)\n                        continue;\n                    let ok = true;\n                    for (let v = -2; v <= 2 && ok; v++)\n                        for (let u = -2; u <= 2; u++)\n                            if ((v || u) && score[i + v * ww + u] > t) {\n                                ok = false;\n                                break;\n                            }\n                    if (ok)\n                        cand.push([x, y, t]);\n                }\n            cand.sort((a, b) => b[2] - a[2]);\n            let grid = new Map(), limit = level === 0 ? 420 : level === 1 ? 350 : level === 2 ? 260 : level === 3 ? 200 : 150, count = 0;\n            for (let [x, y] of cand) {\n                let cell = (x >> 4) + ':' + (y >> 4), k = grid.get(cell) || 0;\n                if (k >= 3)\n                    continue;\n                grid.set(cell, k + 1);\n                let mx = 0, my = 0;\n                for (let v = -12; v <= 12; v++) {\n                    let r = Math.floor(Math.sqrt(144 - v * v));\n                    for (let u = -r; u <= r; u++) {\n                        let p = a[(y + v) * ww + x + u];\n                        mx += u * p;\n                        my += v * p;\n                    }\n                }\n                let theta = Math.atan2(my, mx), c = Math.cos(theta), sn = Math.sin(theta), d = new Uint32Array(8);\n                for (let j = 0; j < 256; j++) {\n                    let [x1, y1, x2, y2] = pairs[j];\n                    let p1 = a[(y + Math.round(x1 * sn + y1 * c)) * ww + x + Math.round(x1 * c - y1 * sn)], p2 = a[(y + Math.round(x2 * sn + y2 * c)) * ww + x + Math.round(x2 * c - y2 * sn)];\n                    if (p1 < p2)\n                        d[j >> 5] |= 1 << (j & 31);\n                }\n                points.push(x * s, y * s);\n                des.push(...d);\n                if (++count >= limit)\n                    break;\n            }\n        }\n        return { w, h, points: new Float32Array(points), desc: new Uint32Array(des) };\n    }\n    function pop(v) { v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24; }\n    function match(ref, q) {\n        let a = ref.desc, b = q.desc, ps = ref.points, qs = q.points, ms = [];\n        if (a.length < 64 || b.length < 64)\n            return 0;\n        for (let i = 0; i < a.length; i += 8) {\n            let d1 = 257, d2 = 257, idx = -1;\n            for (let j = 0; j < b.length; j += 8) {\n                let d = 0;\n                for (let k = 0; k < 8; k++)\n                    d += pop(a[i + k] ^ b[j + k]);\n                if (d < d1) {\n                    d2 = d1;\n                    d1 = d;\n                    idx = j;\n                }\n                else if (d < d2)\n                    d2 = d;\n            }\n            if (d1 < 80 && d1 < .78 * d2) {\n                let p = i / 4, r = idx / 4;\n                ms.push([ps[p], ps[p + 1], qs[r], qs[r + 1], d1]);\n            }\n        }\n        if (ms.length < 12)\n            return 0;\n        ms.sort((a, b) => a[4] - b[4]);\n        let uniq = new Set();\n        ms = ms.filter(m => { let k = Math.round(m[2] / 3) + ':' + Math.round(m[3] / 3); if (uniq.has(k))\n            return false; uniq.add(k); return true; });\n        if (ms.length < 12)\n            return 0;\n        // RANSAC affine fit, includes mild perspective/skew; reject tiny-area sticker matches.\n        let best = 0, state = 1299;\n        function rand(n) { state = (Math.imul(state, 1664525) + 1013904323) >>> 0; return state % n; }\n        for (let t = 0; t < 160; t++) {\n            let u = ms[rand(ms.length)], v = ms[rand(ms.length)], z = ms[rand(ms.length)], x1 = v[0] - u[0], y1 = v[1] - u[1], x2 = z[0] - u[0], y2 = z[1] - u[1], det = x1 * y2 - x2 * y1;\n            if (Math.abs(det) < 100)\n                continue;\n            let a = ((v[2] - u[2]) * y2 - (z[2] - u[2]) * y1) / det, b = (x1 * (z[2] - u[2]) - x2 * (v[2] - u[2])) / det, c = ((v[3] - u[3]) * y2 - (z[3] - u[3]) * y1) / det, d = (x1 * (z[3] - u[3]) - x2 * (v[3] - u[3])) / det, dd = a * d - b * c;\n            if (dd < .07 || dd > 12 || Math.abs(a * d) + Math.abs(b * c) > dd * 2.5)\n                continue;\n            let count = 0, minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;\n            for (let m of ms) {\n                let dx = m[0] - u[0], dy = m[1] - u[1], ex = a * dx + b * dy + u[2] - m[2], ey = c * dx + d * dy + u[3] - m[3];\n                if (ex * ex + ey * ey < 49) {\n                    count++;\n                    minx = Math.min(minx, m[0]);\n                    maxx = Math.max(maxx, m[0]);\n                    miny = Math.min(miny, m[1]);\n                    maxy = Math.max(maxy, m[1]);\n                }\n            }\n            if (count >= 12 && count / ms.length >= .32 && (maxx - minx) * (maxy - miny) > ref.w * ref.h * .045)\n                best = Math.max(best, count);\n        }\n        return best;\n    }\n    function identify(q, refs) { let scores = refs.map(r => ({ id: r.id, score: match(r.features, q) })).sort((a, b) => b.score - a.score), a = scores[0], b = scores[1]; return { id: a && a.score >= 16 && (!b || a.score >= 1.25 * b.score) ? a.id : null, score: (a === null || a === void 0 ? void 0 : a.score) || 0, second: (b === null || b === void 0 ? void 0 : b.score) || 0 }; }\n    root.EhonRecognition = { extract, identify, match };\n})(typeof self !== 'undefined' ? self : globalThis);\nlet refs = [];\nonmessage = e => { let { id, type, gray, w, h, book, page, kind, selected } = e.data; try {\n    if (type === 'clear') {\n        refs = [];\n        postMessage({ id, result: true });\n        return;\n    }\n    if (type === 'add') {\n        refs.push({ book, page, kind, id: JSON.stringify([book, page]), features: EhonRecognition.extract(gray, w, h) });\n        postMessage({ id, result: true });\n        return;\n    }\n    if (type === 'scan') {\n        let list = refs.filter(r => selected ? r.book === selected : r.kind === 'cover'), q = EhonRecognition.extract(gray, w, h), r = EhonRecognition.identify(q, list);\n        postMessage({ id, result: r });\n    }\n}\ncatch (err) {\n    postMessage({ id, error: String(err) });\n} };\n";
+'use strict';
+const $ = id => document.getElementById(id), pending = new Map();
+let mid = 0, worker = null;
+function failWorker(e) { const err = Error((e === null || e === void 0 ? void 0 : e.message) || '画像認識プログラムを読み込めません'); for (const p of pending.values()) {
+    clearTimeout(p.timer);
+    p.reject(err);
+} pending.clear(); if (worker)
+    worker.terminate(); worker = null; }
+function initWorker() { if (worker)
+    return; let url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' })); try {
+    worker = new Worker(url);
+}
+finally {
+    URL.revokeObjectURL(url);
+} worker.onmessage = e => { let p = pending.get(e.data.id); if (p) {
+    pending.delete(e.data.id);
+    clearTimeout(p.timer);
+    e.data.error ? p.reject(Error(e.data.error)) : p.resolve(e.data.result);
+} }; worker.onerror = failWorker; worker.onmessageerror = failWorker; }
+function workerWork(type, args = {}, transfer = []) { return new Promise((resolve, reject) => { try {
+    initWorker();
+    let id = ++mid, timer = setTimeout(() => failWorker(Error('画像認識処理がタイムアウトしました')), 45000);
+    pending.set(id, { resolve, reject, timer });
+    worker.postMessage(Object.assign({ id, type }, args), transfer);
+}
+catch (e) {
+    failWorker(e);
+    reject(e);
+} }); }
+let localMode = false, localRefs = [];
+async function work(type, args = {}, transfer = []) {
+    if (!localMode) {
+        try {
+            return await workerWork(type, args, transfer);
+        }
+        catch (e) {
+            if (type !== 'clear')
+                throw e;
+            localMode = true;
+        }
+    }
+    await new Promise(r => setTimeout(r, 10));
+    if (type === 'clear') {
+        localRefs = [];
+        return true;
+    }
+    if (type === 'add') {
+        localRefs.push({ book: args.book, page: args.page, kind: args.kind, id: JSON.stringify([args.book, args.page]), features: EhonRecognition.extract(args.gray, args.w, args.h) });
+        return true;
+    }
+    if (type === 'scan') {
+        let list = localRefs.filter(r => args.selected ? r.book === args.selected : r.kind === 'cover');
+        return EhonRecognition.identify(EhonRecognition.extract(args.gray, args.w, args.h), list);
+    }
+    throw Error('画像認識の操作が不明です');
+}
+function readFile(file) { return new Promise((resolve, reject) => { let r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error || Error('ファイルを開けません')); r.onabort = () => reject(Error('ファイルの読み込みが中断されました')); r.readAsArrayBuffer(file); }); }
+function timeout(p, ms, label) { let timer; return Promise.race([p, new Promise((_, reject) => timer = setTimeout(() => reject(Error(label + '：時間切れ')), ms))]).finally(() => clearTimeout(timer)); }
+let dataset = null, selected = null, current = null, candidate = null, count = 0, stream = null, session = 0, loading = false, queue = null, sequence = null, trackIndex = 0, audioURL = null, thumbURL = null, playing = false, paused = false, playToken = 0;
+const a = $('audio'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+function msg(s) { $('status').textContent = s; }
+function book() { return dataset === null || dataset === void 0 ? void 0 : dataset.manifest.books.find(b => b.id === selected); }
+function pageBy(id) { var _a; return (_a = book()) === null || _a === void 0 ? void 0 : _a.pages.find(p => p.id === id); }
+function blob(path) { let ext = path.split('.').pop().toLowerCase(), mime = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac' }[ext] || 'application/octet-stream'; return new Blob([dataset.entries.get(path)], { type: mime }); }
+function db() { return new Promise((res, rej) => { let r = indexedDB.open('ehon-reader-v04', 1); r.onupgradeneeded = () => r.result.createObjectStore('data'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function store(file) { let d = await db(); return new Promise((res, rej) => { let t = d.transaction('data', 'readwrite'); t.objectStore('data').put(file, 'library'); t.oncomplete = () => { d.close(); res(); }; t.onerror = t.onabort = () => { d.close(); rej(t.error); }; }); }
+async function loadStored() { let d = await db(); return new Promise((res, rej) => { let r = d.transaction('data').objectStore('data').get('library'); r.onsuccess = () => { d.close(); res(r.result); }; r.onerror = () => { d.close(); rej(r.error); }; }); }
+function grayFrom(source) { let w = source.videoWidth || source.width, h = source.videoHeight || source.height, s = Math.min(1, 800 / Math.max(w, h)); if (!w || !h)
+    throw Error('画像がありません'); canvas.width = w = Math.round(w * s); canvas.height = h = Math.round(h * s); ctx.drawImage(source, 0, 0, w, h); let rgba = ctx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h); for (let i = 0, j = 0; i < g.length; i++, j += 4)
+    g[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8; return { gray: g, w, h }; }
+async function imageGray(file) { if (typeof createImageBitmap === 'function') {
+    try {
+        let im = await timeout(createImageBitmap(file), 20000, '画像展開');
+        try {
+            return grayFrom(im);
+        }
+        finally {
+            im.close();
+        }
+    }
+    catch (e) {
+        console.warn(e);
+    }
+} let url = URL.createObjectURL(file); try {
+    let im = new Image();
+    await timeout(new Promise((resolve, reject) => { im.onload = resolve; im.onerror = () => reject(Error('画像を開けません')); im.src = url; }), 20000, '画像読み込み');
+    return grayFrom(im);
+}
+finally {
+    URL.revokeObjectURL(url);
+} }
+async function prepare(file, save) { if (loading)
+    return; loading = true; $('file').disabled = true; $('retryImport').disabled = true; $('start').disabled = true; $('importProgress').hidden = false; $('importProgress').removeAttribute('value'); $('importProgress').max = 100; const st = $('importStatus'); st.textContent = `ZIP選択済み：${file.name || '保存教材'} (${(file.size / 1048576).toFixed(1)} MB)\n読み込み開始…`; msg('教材を準備しています'); let stage = 'ZIP読み込み'; try {
+    stopCamera();
+    stopAudio();
+    await new Promise(r => setTimeout(r, 40));
+    let buffer = await timeout(readFile(file), 60000, 'ファイル読み込み');
+    stage = 'ZIPの形式確認';
+    st.textContent = 'ZIP読み込み完了。形式を確認中…';
+    await new Promise(r => setTimeout(r, 20));
+    let next = EhonZip.parse(buffer);
+    stage = '画像認識の初期化';
+    st.textContent = stage + '…';
+    await work('clear');
+    dataset = next;
+    let total = next.manifest.books.reduce((n, b) => n + b.pages.length, 0), n = 0;
+    for (let b of next.manifest.books) {
+        for (let p of b.pages) {
+            stage = `画像 ${++n}/${total}：${b.title}／${p.name}`;
+            st.textContent = stage + ' を準備中…';
+            $('importProgress').max = total;
+            $('importProgress').value = n - 1;
+            await new Promise(r => setTimeout(r, 10));
+            let g = await imageGray(blob(p.image));
+            await work('add', Object.assign(Object.assign({}, g), { book: b.id, page: p.id, kind: p.kind }), [g.gray.buffer]);
+        }
+    }
+    $('importProgress').value = total;
+    let stored = true;
+    if (save) {
+        stage = '端末への保存';
+        st.textContent = stage + '…';
+        try {
+            await timeout(store(file), 20000, '端末保存');
+        }
+        catch (e) {
+            stored = false;
+            console.warn(e);
+        }
+    }
+    $('books').replaceChildren(new Option('表紙待ち（自動選択）', ''), ...next.manifest.books.map(b => new Option(b.title, b.id)));
+    switchBook(null);
+    st.textContent = `${next.manifest.books.length}冊・${total}ページ 取り込み完了${stored ? '' : '（端末に保存できません。次回は再取り込み）'}`;
+    $('importProgress').value = total;
+    st.style.color = '#17665a';
+    msg('カメラ開始を押してください');
+}
+catch (e) {
+    dataset = null;
+    failWorker(e);
+    $('books').replaceChildren(new Option('表紙待ち（自動選択）', ''));
+    switchBook(null);
+    $('importProgress').hidden = true;
+    st.style.color = '#a62626';
+    st.textContent = '取り込み失敗：' + stage + '\n' + (e.message || String(e));
+    msg('上のエラーを確認してください');
+}
+finally {
+    loading = false;
+    $('file').disabled = false;
+    $('retryImport').disabled = false;
+    $('start').disabled = false;
+} }
+function stopAudio() { playToken++; a.pause(); a.removeAttribute('src'); a.load(); if (audioURL)
+    URL.revokeObjectURL(audioURL); audioURL = null; sequence = null; queue = null; playing = false; paused = false; trackIndex = 0; $('play').textContent = '▶ 再生'; $('track').textContent = '停止'; }
+function switchBook(id) { var _a, _b; session++; candidate = null; count = 0; stopAudio(); selected = id; current = null; $('books').value = id || ''; $('bookTitle').textContent = id ? ((_a = book()) === null || _a === void 0 ? void 0 : _a.title) + '　🔒' : '表紙を映してください'; $('pages').replaceChildren(new Option('ページを選択', ''), ...(((_b = book()) === null || _b === void 0 ? void 0 : _b.pages) || []).map(p => new Option(p.name, p.id))); showPage(null); msg(id ? '本を固定しました。ページを映してください' : '表紙待ち'); }
+function showPage(p) { current = p; $('pageTitle').textContent = (p === null || p === void 0 ? void 0 : p.name) || '—'; $('pages').value = (p === null || p === void 0 ? void 0 : p.id) || ''; if (thumbURL)
+    URL.revokeObjectURL(thumbURL); thumbURL = p ? URL.createObjectURL(blob(p.image)) : null; $('thumb').hidden = !p; if (p)
+    $('thumb').src = thumbURL;
+else
+    $('thumb').removeAttribute('src'); }
+function setSpeed() { a.playbackRate = Number($('speed').value); a.preservesPitch = true; }
+function playTrack() { if (!sequence)
+    return; let token = ++playToken, files = sequence.audio; if (trackIndex >= files.length) {
+    playing = false;
+    paused = false;
+    sequence = null;
+    $('play').textContent = '▶ 再生';
+    $('track').textContent = '読み終わりました';
+    if (queue) {
+        let p = queue;
+        queue = null;
+        startPage(p);
+    }
+    return;
+} if (audioURL)
+    URL.revokeObjectURL(audioURL); audioURL = URL.createObjectURL(blob(files[trackIndex])); a.src = audioURL; setSpeed(); playing = true; paused = false; $('play').textContent = '⏸ 一時停止'; $('track').textContent = `${sequence.name}　${trackIndex + 1}/${files.length} 再生中`; a.play().catch(e => { if (token !== playToken)
+    return; playing = false; paused = true; $('play').textContent = '▶ 再生'; $('track').textContent = '再生ボタンを押してください（' + e.name + '）'; }); }
+function startPage(p) { if (!(p === null || p === void 0 ? void 0 : p.audio.length)) {
+    if (!playing && !paused)
+        $('track').textContent = '音声なし';
+    return;
+} sequence = p; trackIndex = 0; playTrack(); }
+a.addEventListener('ended', () => { if (sequence && playing) {
+    trackIndex++;
+    playTrack();
+} });
+a.addEventListener('error', () => { if (sequence) {
+    playing = false;
+    paused = true;
+    $('play').textContent = '▶ 再生';
+    $('track').textContent = '音声を再生できません。形式を確認してください。';
+} });
+function recognized(id) { let [bid, pid] = JSON.parse(id); if (!selected) {
+    switchBook(bid);
+    let p = pageBy(pid);
+    showPage(p);
+    msg('表紙を認識：' + book().title);
+    return;
+} if (bid !== selected)
+    return; let p = pageBy(pid); if (!p || (current === null || current === void 0 ? void 0 : current.id) === p.id)
+    return; showPage(p); msg('認識：' + p.name); if (playing || paused) {
+    queue = p.audio.length ? p : null;
+}
+else
+    startPage(p); }
+async function scanGray(g, stable) { var _a; let epoch = session, r = await work('scan', Object.assign(Object.assign({}, g), { selected }), [g.gray.buffer]); if (epoch !== session)
+    return; if (!r.id) {
+    candidate = null;
+    count = 0;
+    if (stable)
+        msg(current ? 'ページ探索中（音声は継続）' : '表紙またはページを探しています');
+    else
+        msg('認識できませんでした');
+    return;
+} if (!stable) {
+    recognized(r.id);
+    msg('画像テスト：認識成功 ' + ((current === null || current === void 0 ? void 0 : current.name) || ((_a = book()) === null || _a === void 0 ? void 0 : _a.title) || ''));
+    return;
+} if (candidate === r.id)
+    count++;
+else {
+    candidate = r.id;
+    count = 1;
+} if (count >= 2) {
+    recognized(r.id);
+    if (current)
+        msg('認識：' + current.name + '（' + r.score + '）');
+} }
+let scanning = false;
+async function loop() { if (!stream || scanning)
+    return; scanning = true; let ref = stream; try {
+    if ($('video').readyState >= 2)
+        await scanGray(grayFrom($('video')), true);
+}
+catch (e) {
+    msg('認識エラー：' + e.message);
+}
+finally {
+    scanning = false;
+    if (stream === ref)
+        setTimeout(loop, 250);
+    else if (stream)
+        setTimeout(loop, 250);
+} }
+// A silent WAV primes audio playback from the camera-start user gesture.
+function unlockAudio() { if (playing || paused)
+    return; const b = new ArrayBuffer(1644), v = new DataView(b), u = new Uint8Array(b); for (let [p, t] of [[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']])
+    for (let i = 0; i < t.length; i++)
+        u[p + i] = t.charCodeAt(i); v.setUint32(4, 1636, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, 1600, true); let url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); a.src = url; a.play().catch(() => { }); setTimeout(() => URL.revokeObjectURL(url), 2000); }
+function stopCamera() { session++; if (stream)
+    stream.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('start').textContent = 'カメラ開始'; $('cameraLabel').textContent = 'カメラ停止中'; candidate = null; count = 0; }
+$('start').onclick = async () => { var _a; if (stream) {
+    stopCamera();
+    return;
+} if (!dataset) {
+    msg('先に教材を取り込んでください');
+    return;
+} if (!((_a = navigator.mediaDevices) === null || _a === void 0 ? void 0 : _a.getUserMedia)) {
+    msg('HTTPSのChromeで開いてください');
+    return;
+} unlockAudio(); $('start').disabled = true; try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+    $('video').srcObject = stream;
+    await $('video').play();
+    $('start').textContent = 'カメラ停止';
+    $('cameraLabel').textContent = 'カメラ起動中';
+    loop();
+}
+catch (e) {
+    stopCamera();
+    msg('カメラを開始できません：' + e.message);
+}
+finally {
+    $('start').disabled = false;
+} };
+let chosenFile = null;
+$('file').onchange = e => { let f = e.target.files[0]; if (f) {
+    chosenFile = f;
+    prepare(f, true);
+} };
+$('retryImport').onclick = () => { let f = chosenFile || $('file').files[0]; if (f)
+    prepare(f, true);
+else
+    $('importStatus').textContent = '先にZIPファイルを選択してください。'; };
+$('books').onchange = e => switchBook(e.target.value || null);
+$('unlock').onclick = () => switchBook(null);
+$('speed').onchange = setSpeed;
+$('play').onclick = () => { if (playing) {
+    a.pause();
+    playing = false;
+    paused = true;
+    $('play').textContent = '▶ 再生';
+}
+else if (paused && sequence) {
+    playing = true;
+    paused = false;
+    $('play').textContent = '⏸ 一時停止';
+    setSpeed();
+    a.play().catch(e => { playing = false; paused = true; $('play').textContent = '▶ 再生'; $('track').textContent = e.message; });
+}
+else
+    startPage(current); };
+$('replay').onclick = () => { stopAudio(); startPage(current); };
+$('stop').onclick = stopAudio;
+$('manual').onclick = () => { let p = pageBy($('pages').value); if (p) {
+    stopAudio();
+    showPage(p);
+    startPage(p);
+} };
+$('testImage').onchange = async (e) => { let f = e.target.files[0]; if (!f || !dataset || loading)
+    return; stopCamera(); unlockAudio(); try {
+    await scanGray(await imageGray(f), false);
+}
+catch (err) {
+    msg(err.message);
+} e.target.value = ''; };
+(async () => { try {
+    let file = await timeout(loadStored(), 8000, '保存済み教材確認');
+    if (file && !loading && !dataset)
+        await prepare(file, false);
+}
+catch (e) {
+    if (!loading && !dataset && !chosenFile)
+        $('importStatus').textContent = '保存済み教材を確認できません。ZIPを選択してください。';
+} })();
+window.ehonReady = true;
+$('startupStatus').textContent = 'アプリ起動 OK（0.4.3）';
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw043.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => { $('offline').textContent = 'アプリ保存済み。教材取り込み後はオフライン利用可能です。'; }).catch(e => { $('offline').textContent = 'オフライン保存失敗：' + e.message; });
+}
+</script></body></html>
